@@ -1,0 +1,153 @@
+name: iOS 26 Simulator Liquid Glass Video
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sim-video:
+    runs-on: macos-26
+
+    steps:
+      - name: Check Xcode & Runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available
+
+      - name: Create iOS App project (SwiftUI Liquid Glass)
+        run: |
+          mkdir -p SimApp
+          cat << 'EOF' > SimApp/App.swift
+          import SwiftUI
+
+          @main
+          struct SimGlassApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      DragGlassView()
+                  }
+              }
+          }
+
+          struct DragGlassView: View {
+              @State private var offset: CGSize = .zero
+
+              var body: some View {
+                  ZStack {
+                      LinearGradient(
+                          colors: [.indigo, .purple, .pink, .orange],
+                          startPoint: .topLeading,
+                          endPoint: .bottomTrailing
+                      )
+                      .ignoresSafeArea()
+
+                      Circle()
+                          .fill(.cyan.opacity(0.85))
+                          .frame(width: 240, height: 240)
+                          .offset(x: -100, y: -120)
+
+                      Circle()
+                          .fill(.yellow.opacity(0.85))
+                          .frame(width: 200, height: 200)
+                          .offset(x: 110, y: 120)
+
+                      VStack(spacing: 10) {
+                          Text("LIQUID GLASS")
+                              .font(.system(size: 42, weight: .black, design: .rounded))
+                              .foregroundStyle(.white)
+                          Text("iOS 26 Simulator")
+                              .font(.headline)
+                              .foregroundStyle(.white.opacity(0.85))
+                      }
+
+                      GlassEffectContainer(spacing: 16) {
+                          HStack(spacing: 10) {
+                              Image(systemName: "sparkles")
+                                  .font(.system(size: 20, weight: .semibold))
+                              Text("Kéo tôi đi")
+                                  .font(.system(size: 18, weight: .semibold))
+                          }
+                          .foregroundStyle(.white)
+                          .padding(.horizontal, 28)
+                          .padding(.vertical, 18)
+                          .glassEffect(.regular.interactive(), in: .capsule)
+                      }
+                      .offset(offset)
+                  }
+                  .onAppear {
+                      let path: [CGSize] = [
+                          CGSize(width: -110, height: -90),
+                          CGSize(width: 110, height: -60),
+                          CGSize(width: 80, height: 110),
+                          CGSize(width: -90, height: 90),
+                          CGSize(width: 0, height: 0)
+                      ]
+                      for (i, pt) in path.enumerated() {
+                          DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + Double(i) * 0.95) {
+                              withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) {
+                                  offset = pt
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Boot iOS Simulator, build, run & record video
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -n 1 | grep -oE "[A-F0-9-]{36}")
+          echo "Using Simulator: $SIM_UDID"
+          xcrun simctl boot "$SIM_UDID"
+          xcrun simctl bootstatus "$SIM_UDID" -b
+
+          # Biên dịch trực tiếp thành .app cho iOS Simulator
+          mkdir -p SimGlass.app
+          SDK_PATH=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          xcrun -sdk iphonesimulator swiftc \
+            -target arm64-apple-ios26.0-simulator \
+            -sdk "$SDK_PATH" \
+            -o SimGlass.app/SimGlass \
+            SimApp/App.swift
+
+          cat << 'EOF' > SimGlass.app/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>SimGlass</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.han.SimGlass</string>
+            <key>CFBundleName</key>
+            <string>SimGlass</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>MinimumOSVersion</key>
+            <string>26.0</string>
+            <key>UIDeviceFamily</key>
+            <array><integer>1</integer></array>
+          </dict>
+          </plist>
+          EOF
+
+          xcrun simctl install "$SIM_UDID" SimGlass.app
+
+          # Bắt đầu quay video nền
+          xcrun simctl io "$SIM_UDID" recordVideo --codec=h264 sim_liquid_glass.mp4 &
+          REC_PID=$!
+          sleep 1
+
+          xcrun simctl launch "$SIM_UDID" com.han.SimGlass
+          sleep 7
+
+          # Gửi SIGINT để ffmpeg/simctl đóng file mp4 chuẩn
+          kill -INT "$REC_PID" || true
+          wait "$REC_PID" || true
+          ls -lh sim_liquid_glass.mp4
+
+      - name: Upload video
+        uses: actions/upload-artifact@v4
+        with:
+          name: iOS26-Sim-LiquidGlass-Video
+          path: sim_liquid_glass.mp4
