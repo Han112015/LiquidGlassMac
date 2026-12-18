@@ -23,11 +23,49 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Build release binary
-        run: swift build -c release
+      - name: Build release binary & package .app
+        run: |
+          swift build -c release
+          mkdir -p LiquidGlassMac.app/Contents/MacOS
+          cp .build/release/LiquidGlassMac LiquidGlassMac.app/Contents/MacOS/LiquidGlassMac
+          chmod +x LiquidGlassMac.app/Contents/MacOS/LiquidGlassMac
+          cat << 'EOF' > LiquidGlassMac.app/Contents/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>LiquidGlassMac</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.han.LiquidGlassMac</string>
+            <key>CFBundleName</key>
+            <string>LiquidGlassMac</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>15.0</string>
+          </dict>
+          </plist>
+          EOF
 
-      - name: Upload artifact
+      - name: Launch app and capture screenshot
+        run: |
+          open -a "$PWD/LiquidGlassMac.app" || true
+          sleep 5
+          screencapture -x screenshot.png || echo "Headless runner khong ho tro screencapture"
+          pkill -f LiquidGlassMac || true
+          ls -la screenshot.png || true
+
+      - name: Upload app bundle
         uses: actions/upload-artifact@v4
         with:
-          name: LiquidGlassMac-binary
-          path: .build/release/LiquidGlassMac
+          name: LiquidGlassMac-app
+          path: LiquidGlassMac.app
+
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidGlassMac-screenshot
+          path: screenshot.png
+          if-no-files-found: ignore
