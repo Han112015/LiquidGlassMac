@@ -107,6 +107,7 @@ jobs:
           xcrun -sdk iphonesimulator swiftc \
             -target arm64-apple-ios26.0-simulator \
             -sdk "$SDK_PATH" \
+            -parse-as-library \
             -o SimGlass.app/SimGlass \
             SimApp/App.swift
 
