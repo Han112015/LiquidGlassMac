@@ -8,13 +8,7 @@ jobs:
     runs-on: macos-26
 
     steps:
-      - name: Check Xcode & Runtimes
-        run: |
-          xcodebuild -version
-          xcrun simctl list runtimes
-          xcrun simctl list devices available
-
-      - name: Create iOS App project (SwiftUI Liquid Glass)
+      - name: Create full Liquid Glass SwiftUI app
         run: |
           mkdir -p SimApp
           cat << 'EOF' > SimApp/App.swift
@@ -24,16 +18,37 @@ jobs:
           struct SimGlassApp: App {
               var body: some Scene {
                   WindowGroup {
-                      DragGlassView()
+                      LiquidGlassShowcaseView()
                   }
               }
           }
 
-          struct DragGlassView: View {
-              @State private var offset: CGSize = .zero
+          struct TabItem: Identifiable {
+              let id: Int
+              let title: String
+              let icon: String
+          }
+
+          struct LiquidGlassShowcaseView: View {
+              @State private var isExpanded: Bool = false
+              @State private var isToggleOn: Bool = false
+              @State private var sliderValue: Double = 0.25
+              @State private var selectedTab: Int = 0
+              @State private var statusText: String = "Đang khởi tạo..."
+
+              @Namespace private var morphNamespace
+              @Namespace private var tabNamespace
+
+              private let tabs: [TabItem] = [
+                  .init(id: 0, title: "Home", icon: "house.fill"),
+                  .init(id: 1, title: "Glass", icon: "sparkles"),
+                  .init(id: 2, title: "Media", icon: "music.note"),
+                  .init(id: 3, title: "Apps", icon: "square.grid.2x2.fill")
+              ]
 
               var body: some View {
-                  ZStack {
+                  ZStack(alignment: .bottom) {
+                      // Nền gradient + khối màu tương phản để nhìn rõ khúc xạ kính
                       LinearGradient(
                           colors: [.indigo, .purple, .pink, .orange],
                           startPoint: .topLeading,
@@ -44,64 +59,236 @@ jobs:
                       Circle()
                           .fill(.cyan.opacity(0.85))
                           .frame(width: 240, height: 240)
-                          .offset(x: -100, y: -120)
+                          .offset(x: -110, y: -230)
 
                       Circle()
                           .fill(.yellow.opacity(0.85))
                           .frame(width: 200, height: 200)
-                          .offset(x: 110, y: 120)
+                          .offset(x: 120, y: -90)
 
-                      VStack(spacing: 10) {
-                          Text("LIQUID GLASS")
-                              .font(.system(size: 42, weight: .black, design: .rounded))
-                              .foregroundStyle(.white)
-                          Text("iOS 26 Simulator")
-                              .font(.headline)
-                              .foregroundStyle(.white.opacity(0.85))
-                      }
+                      Circle()
+                          .fill(.mint.opacity(0.75))
+                          .frame(width: 190, height: 190)
+                          .offset(x: -90, y: 120)
 
-                      GlassEffectContainer(spacing: 16) {
-                          HStack(spacing: 10) {
-                              Image(systemName: "sparkles")
-                                  .font(.system(size: 20, weight: .semibold))
-                              Text("Kéo tôi đi")
-                                  .font(.system(size: 18, weight: .semibold))
+                      VStack(spacing: 22) {
+                          VStack(spacing: 6) {
+                              Text("LIQUID GLASS")
+                                  .font(.system(size: 36, weight: .black, design: .rounded))
+                                  .foregroundStyle(.white)
+                              Text(statusText)
+                                  .font(.subheadline.weight(.semibold))
+                                  .foregroundStyle(.white.opacity(0.92))
+                                  .padding(.horizontal, 14)
+                                  .padding(.vertical, 6)
+                                  .glassEffect(.regular, in: .capsule)
                           }
-                          .foregroundStyle(.white)
-                          .padding(.horizontal, 28)
-                          .padding(.vertical, 18)
+                          .padding(.top, 52)
+
+                          // 1. Toggle tách / gộp
+                          HStack {
+                              Label("Tách nút kính", systemImage: isToggleOn ? "rectangle.split.3x1" : "rectangle.compress.vertical")
+                                  .font(.headline)
+                                  .foregroundStyle(.white)
+                              Spacer()
+                              Toggle("", isOn: $isToggleOn)
+                                  .labelsHidden()
+                                  .tint(.cyan)
+                                  .onChange(of: isToggleOn) { _, newValue in
+                                      withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) {
+                                          isExpanded = newValue
+                                      }
+                                  }
+                          }
+                          .padding(.horizontal, 18)
+                          .padding(.vertical, 12)
                           .glassEffect(.regular.interactive(), in: .capsule)
-                      }
-                      .offset(offset)
-                  }
-                  .onAppear {
-                      let path: [CGSize] = [
-                          CGSize(width: -110, height: -90),
-                          CGSize(width: 110, height: -60),
-                          CGSize(width: 80, height: 110),
-                          CGSize(width: -90, height: 90),
-                          CGSize(width: 0, height: 0)
-                      ]
-                      for (i, pt) in path.enumerated() {
-                          DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + Double(i) * 0.95) {
-                              withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) {
-                                  offset = pt
+                          .padding(.horizontal, 24)
+
+                          // 2. Các button gộp vào / tách ra (Morphing GlassEffectContainer)
+                          GlassEffectContainer(spacing: 10 + sliderValue * 34) {
+                              HStack(spacing: isExpanded ? (12 + sliderValue * 20) : 0) {
+                                  Button {
+                                      withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) {
+                                          isExpanded.toggle()
+                                          isToggleOn = isExpanded
+                                      }
+                                  } label: {
+                                      Image(systemName: isExpanded ? "xmark" : "plus")
+                                          .font(.system(size: 22, weight: .bold))
+                                          .foregroundStyle(.white)
+                                          .frame(width: 58, height: 58)
+                                  }
+                                  .glassEffect(.regular.interactive(), in: .circle)
+                                  .glassEffectID("mainBtn", in: morphNamespace)
+
+                                  if isExpanded {
+                                      Button {} label: {
+                                          Image(systemName: "pencil")
+                                              .font(.system(size: 20, weight: .semibold))
+                                              .foregroundStyle(.white)
+                                              .frame(width: 54, height: 54)
+                                      }
+                                      .glassEffect(.regular.interactive(), in: .circle)
+                                      .glassEffectID("editBtn", in: morphNamespace)
+
+                                      Button {} label: {
+                                          Image(systemName: "heart.fill")
+                                              .font(.system(size: 20, weight: .semibold))
+                                              .foregroundStyle(.pink)
+                                              .frame(width: 54, height: 54)
+                                      }
+                                      .glassEffect(.regular.interactive(), in: .circle)
+                                      .glassEffectID("heartBtn", in: morphNamespace)
+
+                                      Button {} label: {
+                                          Image(systemName: "square.and.arrow.up")
+                                              .font(.system(size: 20, weight: .semibold))
+                                              .foregroundStyle(.white)
+                                              .frame(width: 54, height: 54)
+                                      }
+                                      .glassEffect(.regular.interactive(), in: .circle)
+                                      .glassEffectID("shareBtn", in: morphNamespace)
+                                  }
                               }
                           }
+                          .frame(height: 70)
+
+                          // 3. Slider điều chỉnh độ tách kính (spacing)
+                          VStack(alignment: .leading, spacing: 8) {
+                              HStack {
+                                  Text("Slider: Khoảng cách kính")
+                                      .font(.subheadline.weight(.semibold))
+                                      .foregroundStyle(.white)
+                                  Spacer()
+                                  Text("\(Int(sliderValue * 100))%")
+                                      .font(.subheadline.monospacedDigit().weight(.bold))
+                                      .foregroundStyle(.white.opacity(0.9))
+                              }
+                              Slider(value: $sliderValue, in: 0...1)
+                                  .tint(.white)
+                          }
+                          .padding(.horizontal, 18)
+                          .padding(.vertical, 14)
+                          .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                          .padding(.horizontal, 24)
+
+                          Spacer()
+                      }
+
+                      // 4. Tab Bar Liquid Glass nổi ở đáy
+                      GlassEffectContainer(spacing: 12) {
+                          HStack(spacing: 10) {
+                              HStack(spacing: 4) {
+                                  ForEach(tabs) { tab in
+                                      Button {
+                                          withAnimation(.spring(response: 0.4, dampingFraction: 0.74)) {
+                                              selectedTab = tab.id
+                                          }
+                                      } label: {
+                                          VStack(spacing: 3) {
+                                              Image(systemName: tab.icon)
+                                                  .font(.system(size: 17, weight: .semibold))
+                                              Text(tab.title)
+                                                  .font(.caption2.weight(.medium))
+                                          }
+                                          .foregroundStyle(.white)
+                                          .frame(width: 66, height: 52)
+                                          .contentShape(.capsule)
+                                      }
+                                      .buttonStyle(.plain)
+                                      .background {
+                                          if selectedTab == tab.id {
+                                              Capsule()
+                                                  .fill(.white.opacity(0.24))
+                                                  .glassEffect(.regular.interactive(), in: .capsule)
+                                                  .glassEffectID("activeTab", in: tabNamespace)
+                                          }
+                                      }
+                                  }
+                              }
+                              .padding(5)
+                              .glassEffect(.regular.interactive(), in: .capsule)
+
+                              Button {} label: {
+                                  Image(systemName: "magnifyingglass")
+                                      .font(.system(size: 18, weight: .semibold))
+                                      .foregroundStyle(.white)
+                                      .frame(width: 60, height: 60)
+                              }
+                              .buttonStyle(.plain)
+                              .glassEffect(.regular.interactive(), in: .circle)
+                          }
+                      }
+                      .padding(.bottom, 22)
+                  }
+                  .onAppear {
+                      runAutomatedDemo()
+                  }
+              }
+
+              // Tự động tương tác lần lượt để quay video trên Simulator
+              private func runAutomatedDemo() {
+                  func at(_ delay: Double, _ action: @escaping () -> Void) {
+                      DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
+                  }
+
+                  at(1.0) {
+                      statusText = "1. Bật Toggle → Tách button kính"
+                      withAnimation(.spring(response: 0.55, dampingFraction: 0.72)) {
+                          isToggleOn = true
+                          isExpanded = true
+                      }
+                  }
+                  at(3.2) {
+                      statusText = "2. Kéo Slider lên 100%"
+                      withAnimation(.easeInOut(duration: 1.4)) {
+                          sliderValue = 1.0
+                      }
+                  }
+                  at(5.2) {
+                      statusText = "3. Kéo Slider về 15%"
+                      withAnimation(.easeInOut(duration: 1.2)) {
+                          sliderValue = 0.15
+                      }
+                  }
+                  at(7.0) {
+                      statusText = "4. Chuyển Tab Bar → Glass"
+                      withAnimation(.spring(response: 0.42, dampingFraction: 0.74)) {
+                          selectedTab = 1
+                      }
+                  }
+                  at(8.3) {
+                      statusText = "4. Chuyển Tab Bar → Media"
+                      withAnimation(.spring(response: 0.42, dampingFraction: 0.74)) {
+                          selectedTab = 2
+                      }
+                  }
+                  at(9.6) {
+                      statusText = "4. Chuyển Tab Bar → Apps"
+                      withAnimation(.spring(response: 0.42, dampingFraction: 0.74)) {
+                          selectedTab = 3
+                      }
+                  }
+                  at(11.0) {
+                      statusText = "5. Tắt Toggle → Gộp button lại"
+                      withAnimation(.spring(response: 0.55, dampingFraction: 0.72)) {
+                          isToggleOn = false
+                          isExpanded = false
+                          selectedTab = 0
                       }
                   }
               }
           }
           EOF
 
-      - name: Boot iOS Simulator, build, run & record video
+      - name: Boot iOS 26 Simulator, build, run & record video
         run: |
           SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -n 1 | grep -oE "[A-F0-9-]{36}")
           echo "Using Simulator: $SIM_UDID"
           xcrun simctl boot "$SIM_UDID"
           xcrun simctl bootstatus "$SIM_UDID" -b
 
-          # Biên dịch trực tiếp thành .app cho iOS Simulator
           mkdir -p SimGlass.app
           SDK_PATH=$(xcrun --sdk iphonesimulator --show-sdk-path)
           xcrun -sdk iphonesimulator swiftc \
@@ -134,21 +321,19 @@ jobs:
 
           xcrun simctl install "$SIM_UDID" SimGlass.app
 
-          # Bắt đầu quay video nền
-          xcrun simctl io "$SIM_UDID" recordVideo --codec=h264 sim_liquid_glass.mp4 &
+          xcrun simctl io "$SIM_UDID" recordVideo --codec=h264 sim_liquid_glass_full.mp4 &
           REC_PID=$!
           sleep 1
 
           xcrun simctl launch "$SIM_UDID" com.han.SimGlass
-          sleep 7
+          sleep 14
 
-          # Gửi SIGINT để ffmpeg/simctl đóng file mp4 chuẩn
           kill -INT "$REC_PID" || true
           wait "$REC_PID" || true
-          ls -lh sim_liquid_glass.mp4
+          ls -lh sim_liquid_glass_full.mp4
 
       - name: Upload video
         uses: actions/upload-artifact@v4
         with:
-          name: iOS26-Sim-LiquidGlass-Video
-          path: sim_liquid_glass.mp4
+          name: iOS26-Sim-LiquidGlass-Full-Video
+          path: sim_liquid_glass_full.mp4
